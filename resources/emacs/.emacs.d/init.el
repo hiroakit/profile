@@ -423,6 +423,38 @@ With a prefix argument STAY, keep focus in the original window."
 (global-set-key (kbd "C-c f") #'hp-find-file-in-split)
 (global-set-key (kbd "C-c b") #'hp-consult-buffer-in-split)
 
+(defun hp-open-below (command stay)
+  "Run COMMAND in a new window below the whole frame.
+Restore the layout on cancellation or error.  With STAY, restore focus."
+  (let ((layout (current-window-configuration))
+        (origin (selected-window))
+        (current-prefix-arg nil)
+        completed)
+    (unwind-protect
+        (progn
+          (select-window (split-root-window-below))
+          (call-interactively command)
+          (when (and stay (window-live-p origin))
+            (select-window origin))
+          (setq completed t))
+      (unless completed
+        (set-window-configuration layout)))))
+
+(defun hp-consult-buffer-below (stay)
+  "Select a buffer below the whole frame; cancel to restore the layout.
+With a prefix argument STAY, keep focus in the original window."
+  (interactive "P")
+  (hp-open-below #'consult-buffer stay))
+
+(defun hp-find-file-below (stay)
+  "Open a file below the whole frame; cancel to restore the layout.
+With a prefix argument STAY, keep focus in the original window."
+  (interactive "P")
+  (hp-open-below #'find-file stay))
+
+(global-set-key (kbd "C-c B") #'hp-consult-buffer-below)
+(global-set-key (kbd "C-c F") #'hp-find-file-below)
+
 (leaf orderless
   :ensure t
   :custom `((completion-styles . '(orderless))))
