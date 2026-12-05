@@ -117,6 +117,13 @@ Helm and auto-complete are no longer used.
 | Find file by name             | consult-find                | M-s f     | global-map |
 | Show recent files             | consult-recent-file         | C-x C-r   | global-map |
 
+=C-c f= followed by an arrow key opens a file by path in a new window.
+Use =C-c b= followed by an arrow key to choose a buffer or recent file with Consult.
+The arrow splits the selected window to the left, right, above, or below.
+For example, =C-c f <right>= opens a file on the right and selects it.
+=C-u C-c f <right>= opens it there and returns focus to the original window.
+The same prefix works with =C-c b=. Cancel with =C-g= to restore the original layout.
+
 recentf-mode and bookmark are enabled. Bookmarks are saved every time they are changed.
 
 ** Project
