@@ -383,6 +383,46 @@
          ;; ("C-x C-g" . consult-grep)
          ("C-x C-r"   . consult-recent-file)))
 
+(defun hp-open-in-split (command stay)
+  "Read a direction and run COMMAND in a new window on that side.
+If STAY is non-nil, reselect the original window after opening."
+  (let* ((side (pcase (read-key "Split toward (← ↑ ↓ →): ")
+                 ('left 'left)
+                 ('right 'right)
+                 ('up 'above)
+                 ('down 'below)
+                 (?\C-g (keyboard-quit))
+                 (_ (user-error "Choose a direction with an arrow key"))))
+         (origin (selected-window))
+         (layout (current-window-configuration))
+         (target (split-window origin nil side))
+         (current-prefix-arg nil)
+         completed)
+    (unwind-protect
+        (progn
+          (select-window target)
+          (call-interactively command)
+          (when (and stay (window-live-p origin))
+            (select-window origin))
+          (setq completed t))
+      (unless completed
+        (set-window-configuration layout)))))
+
+(defun hp-find-file-in-split (stay)
+  "Open a file in the direction chosen with an arrow key.
+With a prefix argument STAY, keep focus in the original window."
+  (interactive "P")
+  (hp-open-in-split #'find-file stay))
+
+(defun hp-consult-buffer-in-split (stay)
+  "Select a Consult candidate in the direction chosen with an arrow key.
+With a prefix argument STAY, keep focus in the original window."
+  (interactive "P")
+  (hp-open-in-split #'consult-buffer stay))
+
+(global-set-key (kbd "C-c f") #'hp-find-file-in-split)
+(global-set-key (kbd "C-c b") #'hp-consult-buffer-in-split)
+
 (leaf orderless
   :ensure t
   :custom `((completion-styles . '(orderless))))
