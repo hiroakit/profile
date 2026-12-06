@@ -116,9 +116,7 @@
   ;; M-x leaf-tree-mode
   ;;
   (leaf leaf-tree
-    :ensure t
-    :custom ((imenu-list-size . 30)
-             (imenu-list-position . 'left))))
+    :ensure t))
 
 ;; https://qiita.com/conao3/items/347d7e472afd0c58fbd7
 (leaf cus-edit
@@ -224,6 +222,18 @@
 ;;-------------------------
 ;; バッファ
 ;;-------------------------
+
+(defun my-copy-buffer-file-path ()
+  "Copy the current buffer's absolute file path to the clipboard and kill ring."
+  (interactive)
+  (let ((file (buffer-file-name (or (buffer-base-buffer) (current-buffer)))))
+    (unless file
+      (user-error "このバッファはファイルに紐づいていません"))
+    (let ((path (expand-file-name file)))
+      (kill-new path)
+      (gui-set-selection 'CLIPBOARD path)
+      (message "コピーしました: %s" path)
+      path)))
 
 ;; 選択範囲が有効な状態で文字を入力したら、その範囲を置き換える
 (delete-selection-mode 1)
@@ -541,6 +551,71 @@ With a prefix argument STAY, keep focus in the original window."
   ;; 'simple はファイルのみ。ディレクトリの状態も見たい場合は 'deferred にするが python3 が必要
   (treemacs-git-mode 'simple))
 
+;; 左からTreemacs、シンボル一覧、ソースの順に並べる。
+;; 同じ側のサイドウィンドウは上下に並ぶため、imenuは通常ウィンドウとして
+;; サイドウィンドウを除いた編集領域の左端に分割する。
+(defun hp-display-imenu-list (buffer _alist)
+  "Display BUFFER between Treemacs and the source windows."
+  (or (get-buffer-window buffer)
+      (let ((window (split-window (window-main-window) -30 'left)))
+        (set-window-buffer window buffer)
+        (set-window-dedicated-p window t)
+        (set-window-parameter window 'no-delete-other-windows t)
+        window)))
+
+(defun hp-show-imenu-with-treemacs (&rest _args)
+  "Show the symbol list once per frame when selecting source beside Treemacs."
+  (when (and (not (frame-parameter nil 'hp-imenu-auto-shown))
+             (derived-mode-p 'prog-mode)
+             buffer-file-name
+             (cl-some (lambda (window)
+                        (with-current-buffer (window-buffer window)
+                          (derived-mode-p 'treemacs-mode)))
+                      (window-list)))
+    ;; 一度表示した後は、qやC-c i、C-x 0で閉じた状態を維持する。
+    (unless (get-buffer-window imenu-list-buffer-name)
+      (if imenu-list-minor-mode
+          (imenu-list-noselect)
+        (imenu-list-minor-mode 1)))
+    (set-frame-parameter nil 'hp-imenu-auto-shown t)))
+
+(defun hp-refresh-visible-imenu (window-or-frame)
+  "Refresh an open symbol list when WINDOW-OR-FRAME shows another source file."
+  (let* ((window (if (windowp window-or-frame)
+                     window-or-frame
+                   (frame-selected-window window-or-frame)))
+         (frame (window-frame window)))
+    (when (and (get-buffer-window imenu-list-buffer-name frame)
+               (cl-some (lambda (candidate)
+                          (with-current-buffer (window-buffer candidate)
+                            (derived-mode-p 'treemacs-mode)))
+                        (window-list frame)))
+      (with-selected-window window
+        (when (and buffer-file-name
+                   (derived-mode-p 'prog-mode)
+                   (not (eq (current-buffer) imenu-list--displayed-buffer)))
+          ;; 同じ位置の別バッファでも、アイドルタイマーを待たずに更新する。
+          ;; シンボルがないファイルでは、前のファイルの一覧を残さない。
+          (let ((imenu-list-persist-when-imenu-index-unavailable nil))
+            (imenu-list-update t)))))))
+
+(leaf imenu-list
+  :ensure t
+  :require t
+  :bind (("C-c i" . imenu-list-smart-toggle))
+  :custom ((imenu-list-size . 30)
+           (imenu-list-position . 'left)
+           (imenu-list-focus-after-activation . nil)
+           (imenu-list-auto-update . t))
+  :config
+  (add-to-list 'display-buffer-alist
+               `(,(concat "^" (regexp-quote imenu-list-buffer-name) "$")
+                 hp-display-imenu-list))
+  (add-hook 'window-buffer-change-functions #'hp-show-imenu-with-treemacs)
+  (add-hook 'window-selection-change-functions #'hp-show-imenu-with-treemacs)
+  (add-hook 'window-buffer-change-functions #'hp-refresh-visible-imenu)
+  (add-hook 'window-selection-change-functions #'hp-refresh-visible-imenu))
+
 (defvar my/delayed-priority-low-configurations '())
 (defmacro with-delayed-execution (&rest body)
   (declare (indent 0))
@@ -690,6 +765,14 @@ With a prefix argument STAY, keep focus in the original window."
 ;; C++
 ;;-------------------------
 
+(defun hp-c++-show-line-numbers ()
+  "Display absolute line numbers in C++ buffers."
+  (setq-local display-line-numbers-type t)
+  (display-line-numbers-mode 1))
+
+(add-hook 'c++-mode-hook #'hp-c++-show-line-numbers)
+(add-hook 'c++-ts-mode-hook #'hp-c++-show-line-numbers)
+
 (leaf c++-mode
   :mode ("\\.h\\'"
          "\\.cpp\\'")
@@ -803,6 +886,7 @@ With a prefix argument STAY, keep focus in the original window."
            (org-src-tab-acts-natively . t)
            (org-src-preserve-indentation . t)
            (org-edit-src-content-indentation . 0))
+
 ;;   (org-startup-folded . t)
 ;;   (org-startup-truncated . t)
 ;;   (org-return-follows-link . t)   
@@ -834,6 +918,19 @@ With a prefix argument STAY, keep focus in the original window."
      :ensure t
      :config (setq org-preview-html-viewer 'xwidget)
              (setq org-preview-html-subtree-only t)))
+
+(leaf org-id
+  :doc "Additional files for ID link lookup"
+  :tag "builtin"
+  :after org-id
+  :config
+  ;; アジェンダ以外のIDリンク先も、索引の再検索対象に含める。
+  (when (symbolp org-id-extra-files)
+    (setq org-id-extra-files (symbol-value org-id-extra-files)))
+  (dolist (file '("~/git/tips/programming.org"
+                  "~/git/tips/emacs.org"
+                  "~/Library/Mobile Documents/com~apple~CloudDocs/neo-org/desk.org"))
+    (add-to-list 'org-id-extra-files (expand-file-name file))))
 
 (leaf org-capture
   :require org-capture
