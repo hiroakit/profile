@@ -1,3 +1,6 @@
+# Local investigation artifacts
+/.local/
+
 # Emacs
 resources/emacs/.emacs.d/.cache
 resources/emacs/.emacs.d/.dap-breakpoints
