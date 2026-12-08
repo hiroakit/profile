@@ -845,7 +845,8 @@ With a prefix argument STAY, keep focus in the original window."
                         ("C-c <down>" . org-forward-heading-same-level)
                         ("C-x C-h" . consult-org-heading)                        
                         ("C-x n t" . org-toggle-narrow-to-subtree)))
-  :hook ((org-mode-hook . (lambda ()
+  :hook ((org-mode-hook . auto-revert-mode)
+         (org-mode-hook . (lambda ()
                            ;; org-tableの縦棒にset-face-attribute 'defaultで指定したフォントが当たらないことがある
                            (set-face-attribute 'org-table nil :family user-default-font-name)
                            
