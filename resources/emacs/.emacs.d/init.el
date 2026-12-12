@@ -272,8 +272,10 @@
   ;;   手元の環境ではload-themeをearly-init.elで実行したときにその事象に遭遇した
   ;;   暫定対応でorg-mode-hookでフェイスorg-tableに対してset-face-attributeで再度フォントを指定している
 
-  ;; シンプルに済ませたい場合はset-frame-fontのみでよい
-  (set-frame-font (font-spec :family user-default-font-name :size user-default-font-size))
+  ;; 第3引数tで既存のGUIフレームと、今後作成するフレームに適用する。
+  ;; 省略すると現在のフレームだけに適用され、新規フレームは既定サイズになる。
+  (set-frame-font (font-spec :family user-default-font-name :size user-default-font-size)
+                  nil t)
 
   ;; set-face-attributeでdefaultに対してフォントを指定することが重要
   ;; ほかのことを調べたいので理由は追っていない
