@@ -137,6 +137,65 @@
 (when (fboundp 'mac-input-method-mode)
   (mac-input-method-mode 1))
 
+(defun hp-org-on-heading-star-p ()
+  "Return non-nil when point is on any of the stars starting an Org heading."
+  (and (eq (char-after) ?*)
+       (save-excursion
+         (skip-chars-backward "*")
+         (and (bolp) (looking-at-p org-outline-regexp)))))
+
+(defvar hp-org-speed-ime-state nil
+  "Saved NS key routing while waiting for a speed command.")
+
+(defun hp-org-speed-restore-ime ()
+  (when hp-org-speed-ime-state
+    (setq mac-keys-passed-to-system (car hp-org-speed-ime-state)
+          mac-use-input-method-on-system t
+          hp-org-speed-ime-state nil)))
+
+(defun hp-org-speed-update-ime ()
+  "Prepare NS key routing whenever point is on an Org heading star."
+  (hp-org-speed-restore-ime)
+  (when (and (eq window-system 'ns)
+             (bound-and-true-p mac-input-method-mode)
+             mac-use-input-method-on-system
+             (derived-mode-p 'org-mode)
+             org-use-speed-commands
+             (hp-org-on-heading-star-p)
+             (not (active-minibuffer-window))
+             (not ns-put-text-p))
+    ;; Prepare this even in ASCII: macOS can change the input source
+    ;; between Emacs commands, including while another app has focus.
+    ;; NS can send ordinary keys directly to Emacs and pass exceptions to
+    ;; the system IME. Preserve other modifiers' routing as configured.
+    (let ((ime-keys (seq-remove
+                     (lambda (entry) (memq (car entry) (list 0 ns-shift-key-mask)))
+                     mac-keys-passed-to-system)))
+      (cl-loop for char from 32 to 126
+               unless (cdr (assoc (char-to-string char) org-speed-commands))
+               do (push (cons 0 char) ime-keys)
+                  (push (cons ns-shift-key-mask char) ime-keys))
+      (setq hp-org-speed-ime-state (list mac-keys-passed-to-system)
+            mac-keys-passed-to-system ime-keys
+            mac-use-input-method-on-system nil))))
+
+(defun hp-org-speed-focus-change ()
+  "Refresh routing for the window receiving keyboard input."
+  (let ((frame (seq-find (lambda (frame)
+                           (and (eq (window-system frame) 'ns)
+                                (eq (frame-focus-state frame) t)))
+                         (frame-list))))
+    (if frame
+        (with-selected-window (frame-selected-window frame)
+          (hp-org-speed-update-ime))
+      (hp-org-speed-restore-ime))))
+
+(when (and (boundp 'mac-use-input-method-on-system)
+           (boundp 'mac-keys-passed-to-system))
+  (add-hook 'pre-command-hook #'hp-org-speed-restore-ime)
+  (add-hook 'post-command-hook #'hp-org-speed-update-ime)
+  (add-function :after after-focus-change-function #'hp-org-speed-focus-change))
+
 ;;-------------------------
 ;; フレームサイズ調整
 ;;
@@ -883,7 +942,7 @@ With a prefix argument STAY, keep focus in the original window."
                                      `((,(concat dir "main.org") :maxlevel . 2)
                                        (,(concat dir "private.org") :maxlevel . 2)
                                        (,(expand-file-name neo-org-inbox-file) :maxlevel . 2))))
-           (org-use-speed-commands . t)
+           (org-use-speed-commands . 'hp-org-on-heading-star-p)
            (org-src-fontify-natively . t)
            (org-src-tab-acts-natively . t)
            (org-src-preserve-indentation . t)
