@@ -198,28 +198,25 @@
 
 ;;-------------------------
 ;; フレームサイズ調整
-;;
-;; https://m13o.net/202006052311
 ;;-------------------------
 
 (defun adjust-pos-and-size-of-current-frame-to-center ()
+  "Center the frame with up to 120 columns within its monitor work area."
   (interactive)
-  (when (display-graphic-p)
-    (let* ((workarea (mapcar (lambda (attr)
-                               (cdddr (assoc 'workarea attr)))
-                             (display-monitor-attributes-list)))
-           (width (floor (* (seq-min (mapcar #'car workarea)) 0.6)))
-           (height (floor (* (seq-min (mapcar #'cadr workarea)) 0.8))))
-      (let* ((current-workarea (frame-monitor-workarea))
-             (current-frame (selected-frame))
-             (x 0)
-             (y 0))
-        (when (>= (nth 0 current-workarea) 0)
-          (setq x (- (+ (nth 0 current-workarea) (/ (nth 2 current-workarea) 2)) (/ width 2))))
-        (when (>= (nth 1 current-workarea) 0)
-          (setq y (+ (/ (- (nth 3 current-workarea) height) 2) (nth 1 current-workarea))))
-        (set-frame-position current-frame x y)
-        (set-frame-size current-frame width height t)))))
+  (when (and (display-graphic-p) (not (frame-parameter nil 'fullscreen)))
+    (pcase-let* ((`(,left ,top ,work-width ,work-height) (frame-monitor-workarea))
+                 (char-width (frame-char-width))
+                 (extra-width (- (frame-outer-width) (frame-text-width)))
+                 (extra-height (- (frame-outer-height) (frame-text-height)))
+                 ;; Leave space around the frame on smaller displays.
+                 (columns (max 1 (min 120 (/ (- (/ (* work-width 4) 5) extra-width)
+                                              char-width))))
+                 (width (* columns char-width))
+                 (height (max 1 (- (/ (* work-height 4) 5) extra-height)))
+                 (x (+ left (/ (- work-width width extra-width) 2)))
+                 (y (+ top (/ (- work-height height extra-height) 2))))
+      (set-frame-size nil width height t)
+      (modify-frame-parameters nil `((left + ,x) (top + ,y))))))
 
 ;;-------------------------
 ;; 環境変数
@@ -1295,7 +1292,7 @@ With a prefix argument STAY, keep focus in the original window."
 ;;                    (interactive)
 ;;                    (message (emacs-init-time))))
 
-(adjust-pos-and-size-of-current-frame-to-center)
+(add-hook 'window-setup-hook #'adjust-pos-and-size-of-current-frame-to-center)
 
 ;; (defun he-emacs-init-reload ()
 ;;   "Reload init.el file."
