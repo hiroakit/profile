@@ -176,3 +176,6 @@ unset emacs_bin emacsclient_bin
 
 # rbenv / nodenv / pyenv の init は .zshrc で遅延ロードしている。
 # ここで eval すると .zprofile と二重に走り、その分だけ起動が遅くなる。
+
+# Unity CLI
+. "/Users/hiroakit/.unity/env"
