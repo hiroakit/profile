@@ -35,7 +35,7 @@ resources/zsh/.zsh/.zshrc.mine
 resources/zsh/.zsh/.zsh_sessions
 resources/zsh/.zsh/.zcompdump*
 resources/zsh/.zsh/.chpwd-recent-dirs
-resources/zsh/.zcompcache
+.zcompcache/
 resources/zsh/.zsh/functions/completion/_ninja
 
 # Python
