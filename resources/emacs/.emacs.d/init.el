@@ -201,7 +201,7 @@
 ;;-------------------------
 
 (defun adjust-pos-and-size-of-current-frame-to-center ()
-  "Center the frame with up to 120 columns within its monitor work area."
+  "Center the frame with up to 90 columns within its monitor work area."
   (interactive)
   (when (and (display-graphic-p) (not (frame-parameter nil 'fullscreen)))
     (pcase-let* ((`(,left ,top ,work-width ,work-height) (frame-monitor-workarea))
@@ -209,7 +209,7 @@
                  (extra-width (- (frame-outer-width) (frame-text-width)))
                  (extra-height (- (frame-outer-height) (frame-text-height)))
                  ;; Leave space around the frame on smaller displays.
-                 (columns (max 1 (min 120 (/ (- (/ (* work-width 4) 5) extra-width)
+                 (columns (max 1 (min 90 (/ (- (/ (* work-width 4) 5) extra-width)
                                               char-width))))
                  (width (* columns char-width))
                  (height (max 1 (- (/ (* work-height 4) 5) extra-height)))
