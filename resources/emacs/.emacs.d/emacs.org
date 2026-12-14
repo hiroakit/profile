@@ -57,6 +57,8 @@ See also: [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Emacs-Serv
 | =user-default-font-name=    | =Cica=                 | Applied only when the font family is installed       |
 | =user-default-font-size=    | =18=                   | Passed to =set-frame-font=                           |
 
+When the font is installed, its family and size apply to existing graphical frames and newly created frames.
+
 The menu bar and the tool bar are hidden in =early-init.el=.
 The frame is moved to the center of the display, and it is resized to 60% width and 80% height of the work area, on startup.
 

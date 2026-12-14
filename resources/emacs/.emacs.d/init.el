@@ -137,30 +137,86 @@
 (when (fboundp 'mac-input-method-mode)
   (mac-input-method-mode 1))
 
+(defun hp-org-on-heading-star-p ()
+  "Return non-nil when point is on any of the stars starting an Org heading."
+  (and (eq (char-after) ?*)
+       (save-excursion
+         (skip-chars-backward "*")
+         (and (bolp) (looking-at-p org-outline-regexp)))))
+
+(defvar hp-org-speed-ime-state nil
+  "Saved NS key routing while waiting for a speed command.")
+
+(defun hp-org-speed-restore-ime ()
+  (when hp-org-speed-ime-state
+    (setq mac-keys-passed-to-system (car hp-org-speed-ime-state)
+          mac-use-input-method-on-system t
+          hp-org-speed-ime-state nil)))
+
+(defun hp-org-speed-update-ime ()
+  "Prepare NS key routing whenever point is on an Org heading star."
+  (hp-org-speed-restore-ime)
+  (when (and (eq window-system 'ns)
+             (bound-and-true-p mac-input-method-mode)
+             mac-use-input-method-on-system
+             (derived-mode-p 'org-mode)
+             org-use-speed-commands
+             (hp-org-on-heading-star-p)
+             (not (active-minibuffer-window))
+             (not ns-put-text-p))
+    ;; Prepare this even in ASCII: macOS can change the input source
+    ;; between Emacs commands, including while another app has focus.
+    ;; NS can send ordinary keys directly to Emacs and pass exceptions to
+    ;; the system IME. Preserve other modifiers' routing as configured.
+    (let ((ime-keys (seq-remove
+                     (lambda (entry) (memq (car entry) (list 0 ns-shift-key-mask)))
+                     mac-keys-passed-to-system)))
+      (cl-loop for char from 32 to 126
+               unless (cdr (assoc (char-to-string char) org-speed-commands))
+               do (push (cons 0 char) ime-keys)
+                  (push (cons ns-shift-key-mask char) ime-keys))
+      (setq hp-org-speed-ime-state (list mac-keys-passed-to-system)
+            mac-keys-passed-to-system ime-keys
+            mac-use-input-method-on-system nil))))
+
+(defun hp-org-speed-focus-change ()
+  "Refresh routing for the window receiving keyboard input."
+  (let ((frame (seq-find (lambda (frame)
+                           (and (eq (window-system frame) 'ns)
+                                (eq (frame-focus-state frame) t)))
+                         (frame-list))))
+    (if frame
+        (with-selected-window (frame-selected-window frame)
+          (hp-org-speed-update-ime))
+      (hp-org-speed-restore-ime))))
+
+(when (and (boundp 'mac-use-input-method-on-system)
+           (boundp 'mac-keys-passed-to-system))
+  (add-hook 'pre-command-hook #'hp-org-speed-restore-ime)
+  (add-hook 'post-command-hook #'hp-org-speed-update-ime)
+  (add-function :after after-focus-change-function #'hp-org-speed-focus-change))
+
 ;;-------------------------
 ;; フレームサイズ調整
-;;
-;; https://m13o.net/202006052311
 ;;-------------------------
 
 (defun adjust-pos-and-size-of-current-frame-to-center ()
+  "Center the frame with up to 90 columns within its monitor work area."
   (interactive)
-  (when (display-graphic-p)
-    (let* ((workarea (mapcar (lambda (attr)
-                               (cdddr (assoc 'workarea attr)))
-                             (display-monitor-attributes-list)))
-           (width (floor (* (seq-min (mapcar #'car workarea)) 0.6)))
-           (height (floor (* (seq-min (mapcar #'cadr workarea)) 0.8))))
-      (let* ((current-workarea (frame-monitor-workarea))
-             (current-frame (selected-frame))
-             (x 0)
-             (y 0))
-        (when (>= (nth 0 current-workarea) 0)
-          (setq x (- (+ (nth 0 current-workarea) (/ (nth 2 current-workarea) 2)) (/ width 2))))
-        (when (>= (nth 1 current-workarea) 0)
-          (setq y (+ (/ (- (nth 3 current-workarea) height) 2) (nth 1 current-workarea))))
-        (set-frame-position current-frame x y)
-        (set-frame-size current-frame width height t)))))
+  (when (and (display-graphic-p) (not (frame-parameter nil 'fullscreen)))
+    (pcase-let* ((`(,left ,top ,work-width ,work-height) (frame-monitor-workarea))
+                 (char-width (frame-char-width))
+                 (extra-width (- (frame-outer-width) (frame-text-width)))
+                 (extra-height (- (frame-outer-height) (frame-text-height)))
+                 ;; Leave space around the frame on smaller displays.
+                 (columns (max 1 (min 90 (/ (- (/ (* work-width 4) 5) extra-width)
+                                              char-width))))
+                 (width (* columns char-width))
+                 (height (max 1 (- (/ (* work-height 4) 5) extra-height)))
+                 (x (+ left (/ (- work-width width extra-width) 2)))
+                 (y (+ top (/ (- work-height height extra-height) 2))))
+      (set-frame-size nil width height t)
+      (modify-frame-parameters nil `((left + ,x) (top + ,y))))))
 
 ;;-------------------------
 ;; 環境変数
@@ -272,8 +328,10 @@
   ;;   手元の環境ではload-themeをearly-init.elで実行したときにその事象に遭遇した
   ;;   暫定対応でorg-mode-hookでフェイスorg-tableに対してset-face-attributeで再度フォントを指定している
 
-  ;; シンプルに済ませたい場合はset-frame-fontのみでよい
-  (set-frame-font (font-spec :family user-default-font-name :size user-default-font-size))
+  ;; 第3引数tで既存のGUIフレームと、今後作成するフレームに適用する。
+  ;; 省略すると現在のフレームだけに適用され、新規フレームは既定サイズになる。
+  (set-frame-font (font-spec :family user-default-font-name :size user-default-font-size)
+                  nil t)
 
   ;; set-face-attributeでdefaultに対してフォントを指定することが重要
   ;; ほかのことを調べたいので理由は追っていない
@@ -882,7 +940,7 @@ With a prefix argument STAY, keep focus in the original window."
                                      `((,(concat dir "main.org") :maxlevel . 2)
                                        (,(concat dir "private.org") :maxlevel . 2)
                                        (,(expand-file-name neo-org-inbox-file) :maxlevel . 2))))
-           (org-use-speed-commands . t)
+           (org-use-speed-commands . 'hp-org-on-heading-star-p)
            (org-src-fontify-natively . t)
            (org-src-tab-acts-natively . t)
            (org-src-preserve-indentation . t)
@@ -1235,7 +1293,7 @@ With a prefix argument STAY, keep focus in the original window."
 ;;                    (interactive)
 ;;                    (message (emacs-init-time))))
 
-(adjust-pos-and-size-of-current-frame-to-center)
+(add-hook 'window-setup-hook #'adjust-pos-and-size-of-current-frame-to-center)
 
 ;; (defun he-emacs-init-reload ()
 ;;   "Reload init.el file."
