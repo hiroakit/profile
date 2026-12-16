@@ -355,6 +355,25 @@
   (scroll-bar-mode -1))
 
 ;;-------------------------
+;; ファイルタブ
+;;-------------------------
+
+(when (require 'tab-line nil t)
+  (defun hp-file-tabs ()
+    "Return files shown in this window in tab order."
+    (seq-filter #'buffer-file-name
+                (if (fboundp 'tab-line-tabs-fixed-window-buffers)
+                    (tab-line-tabs-fixed-window-buffers)
+                  (tab-line-tabs-window-buffers))))
+
+  (setq tab-line-tabs-function #'hp-file-tabs
+        tab-line-new-button-show nil
+        tab-line-close-tab-function 'kill-buffer)
+  (define-key tab-line-mode-map (kbd "C-<tab>") #'tab-line-switch-to-next-tab)
+  (define-key tab-line-mode-map (kbd "C-S-<tab>") #'tab-line-switch-to-prev-tab)
+  (add-hook 'find-file-hook #'tab-line-mode))
+
+;;-------------------------
 ;; テーマ
 ;;-------------------------
 
