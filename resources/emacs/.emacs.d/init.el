@@ -89,7 +89,10 @@
    'package-archives '(("melpa" . "https://melpa.org/packages/")
                        ("gnu"   . "https://elpa.gnu.org/packages/")
                        ("nongnu" . "https://elpa.nongnu.org/nongnu/")))
-  (package-initialize)
+  ;; 通常起動では Emacs が init.el より先にパッケージを有効化する。
+  ;; -q -l init.el や初回インストール時はここで有効化する。
+  (unless (bound-and-true-p package--activated)
+    (package-initialize))
 
   (unless (package-installed-p 'exec-path-from-shell)
     (package-refresh-contents)
@@ -99,14 +102,7 @@
     (package-refresh-contents)
     (package-install 'leaf))
 
-  (leaf leaf-keywords
-    :ensure t
-    :init
-    (leaf hydra :ensure t)
-    (leaf el-get :ensure t)
-    (leaf blackout :ensure t)
-    :config
-    (leaf-keywords-init)))
+  (require 'leaf))
 
 (leaf leaf
   :config
@@ -231,6 +227,9 @@
 ;;   (print x))
 
 (when (equal window-system 'ns)
+  ;; zsh は .zprofile までで PATH が整うので対話用の .zshrc を省く。
+  (when (equal (file-name-nondirectory (or (getenv "SHELL") "")) "zsh")
+    (setq exec-path-from-shell-arguments '("-l")))
   (exec-path-from-shell-initialize))
 
 ;;-------------------------
@@ -449,9 +448,16 @@
 ;; Navigation
 ;;-------------------------
 
+;; バッファ名の右クリックで一覧を開き、ボタンを離したときの切り替えを防ぐ。
+(define-key mode-line-buffer-identification-keymap [mode-line down-mouse-3]
+            #'mouse-buffer-menu)
+(define-key mode-line-buffer-identification-keymap [mode-line mouse-3]
+            #'ignore)
+
 (leaf doom-modeline
   :ensure t
-  :hook (after-init-hook . doom-modeline-mode)
+  :init
+  (run-with-idle-timer 0.2 nil #'doom-modeline-mode 1)
   :custom `((doom-modeline-icon . nil)
             (doom-modeline-major-mode-icon . nil)
             (doom-modeline-major-mode-color-icon . nil)))
@@ -896,8 +902,7 @@ With a prefix argument STAY, keep focus in the original window."
 ;;-------------------------
 
 (leaf yasnippet
-  :ensure t
-  :config (yas-global-mode t))
+  :ensure t)
 
 ;; (leaf editorconfig
 ;;   :ensure t
@@ -1011,7 +1016,6 @@ With a prefix argument STAY, keep focus in the original window."
     (add-to-list 'org-id-extra-files (expand-file-name file))))
 
 (leaf org-capture
-  :require org-capture
   :bind (("C-x c" . org-capture))
   :custom ((org-capture-templates . `(("t" "Add Task" entry
                                        (file+headline org-default-notes-file "Inbox")
@@ -1056,6 +1060,7 @@ With a prefix argument STAY, keep focus in the original window."
   :ensure t)
 
 (leaf org-babel
+  :after org
   :config
   (org-babel-do-load-languages
    'org-babel-load-languages
@@ -1080,9 +1085,25 @@ With a prefix argument STAY, keep focus in the original window."
 ;; https://elpa.gnu.org/devel/doc/company.html
 ;;------------------------------------
 
+(defvar hp-completion-idle-timer nil)
+
+(defun hp-enable-completion ()
+  "Enable completion and snippets on first input or idle time."
+  (remove-hook 'pre-command-hook #'hp-enable-completion)
+  (when hp-completion-idle-timer
+    (cancel-timer hp-completion-idle-timer)
+    (setq hp-completion-idle-timer nil))
+  (yas-global-mode 1)
+  (global-company-mode 1))
+
+(add-hook 'window-setup-hook
+          (lambda ()
+            (add-hook 'pre-command-hook #'hp-enable-completion)
+            (setq hp-completion-idle-timer
+                  (run-with-idle-timer 0.1 nil #'hp-enable-completion))))
+
 (leaf company
   :ensure t
-  :init (global-company-mode 1)
   :bind (("<C-tab>" . company-complete)
          ("<M-tab>" . company-yasnippet)
          (:company-active-map
@@ -1123,10 +1144,7 @@ With a prefix argument STAY, keep focus in the original window."
 
 (leaf eglot
   :ensure t
-  :require t
-  :config
-;;  (add-to-list 'eglot-server-programs '(python-mode "pylsp"))
-  (add-hook 'c++-mode-hook 'eglot-ensure))
+  :hook (c++-mode-hook . eglot-ensure))
 
 ;;------------------------------------
 ;; dap-mode - デバッガー
@@ -1139,6 +1157,16 @@ With a prefix argument STAY, keep focus in the original window."
 ;; lldb-dapバイナリの場所だけを設定する。
 (leaf dap-mode
   :ensure t
+  :init
+  ;; プロジェクトの .dir-locals.el からも初回ロードできるようにする。
+  (autoload 'dap-register-debug-template "dap-mode")
+  :bind (("C-c d d" . dap-debug)
+         ("C-c d b" . dap-breakpoint-toggle)
+         ("C-c d q" . dap-disconnect)
+         ("<f5>" . dap-continue)
+         ("<f10>" . dap-next)
+         ("<f11>" . dap-step-in)
+         ("S-<f11>" . dap-step-out))
   :config
   (require 'dap-lldb)
   ;; dap-lldb.elの provider名は "lldb-vscode" のままだが、実体は
@@ -1146,15 +1174,7 @@ With a prefix argument STAY, keep focus in the original window."
   (setq dap-lldb-debug-program
         (list "/Applications/Xcode.app/Contents/Developer/usr/bin/lldb-dap"))
   (dap-mode 1)
-  (dap-ui-mode 1)
-  (define-key global-map (kbd "C-c d d") 'dap-debug)             ;; テンプレートを選んでデバッグ開始
-  (define-key global-map (kbd "C-c d b") 'dap-breakpoint-toggle) ;; ブレークポイントの設置/解除
-  (define-key global-map (kbd "C-c d q") 'dap-disconnect)        ;; デバッグセッション終了
-  ;; ステップ系はVS Code/Visual Studioと同じF5/F10/F11に寄せる(連打しやすいので).
-  (define-key global-map (kbd "<f5>") 'dap-continue)             ;; 次のブレークポイントまで実行
-  (define-key global-map (kbd "<f10>") 'dap-next)                ;; ステップオーバー
-  (define-key global-map (kbd "<f11>") 'dap-step-in)             ;; ステップイン
-  (define-key global-map (kbd "S-<f11>") 'dap-step-out))         ;; ステップアウト
+  (dap-ui-mode 1))
 
 ;;(leaf python-mode
 ;;  :ensure t
