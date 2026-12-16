@@ -119,6 +119,10 @@ Helm and auto-complete are no longer used.
 | Find file by name             | consult-find                | M-s f     | global-map |
 | Show recent files             | consult-recent-file         | C-x C-r   | global-map |
 
+File tabs appear above each window. Click a tab to select it, or use
+=C-<tab>= and =C-S-<tab>= to move forward and backward. Clicking the
+close button kills the buffer in all windows and prompts for unsaved changes.
+
 =C-c f= followed by an arrow key opens a file by path in a new window.
 Use =C-c b= followed by an arrow key to choose a buffer or recent file with Consult.
 The arrow splits the selected window to the left, right, above, or below.
