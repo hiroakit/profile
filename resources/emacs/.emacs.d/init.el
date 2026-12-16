@@ -430,6 +430,12 @@
 ;; Navigation
 ;;-------------------------
 
+;; バッファ名の右クリックで一覧を開き、ボタンを離したときの切り替えを防ぐ。
+(define-key mode-line-buffer-identification-keymap [mode-line down-mouse-3]
+            #'mouse-buffer-menu)
+(define-key mode-line-buffer-identification-keymap [mode-line mouse-3]
+            #'ignore)
+
 (leaf doom-modeline
   :ensure t
   :hook (after-init-hook . doom-modeline-mode)
