@@ -534,7 +534,9 @@
          ("C-x r b"   . consult-bookmark)
          ("M-s f "    . consult-find)
          ;; ("C-x C-g" . consult-grep)
-         ("C-x C-r"   . consult-recent-file)))
+         ("C-x C-r"   . consult-recent-file))
+  :config
+  (consult-customize consult-buffer :preview-key "M-."))
 
 (defun hp-open-in-split (command stay)
   "Read a direction and run COMMAND in a new window on that side.
