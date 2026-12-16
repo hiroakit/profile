@@ -359,16 +359,76 @@
 ;;-------------------------
 
 (when (require 'tab-line nil t)
+  (defvar-local hp-tab-pinned nil
+    "Whether this file buffer is pinned in every window showing its tab.")
+  (put 'hp-tab-pinned 'permanent-local t)
+
+  (defun hp-tab-pinned-p (buffer)
+    (buffer-local-value 'hp-tab-pinned buffer))
+
+  (defun hp-tab-at-event (event)
+    "Return the buffer of the file tab at EVENT."
+    (pcase-let ((`(,text . ,index) (posn-string (event-start event))))
+      (get-text-property index 'tab text)))
+
+  (defun hp-toggle-tab-pin (&optional event)
+    "Toggle the pin on the current file or the tab clicked with EVENT."
+    (interactive (list (and (mouse-event-p last-input-event) last-input-event)))
+    (let ((buffer (if event (hp-tab-at-event event) (window-buffer))))
+      (unless (and (buffer-live-p buffer) (buffer-file-name buffer))
+        (user-error "Select a file tab to pin"))
+      (with-current-buffer buffer
+        (setq hp-tab-pinned (not hp-tab-pinned)))
+      ;; The label can change even when the tab order stays the same.
+      (walk-windows (lambda (win) (set-window-parameter win 'tab-line-cache nil))
+                    'no-minibuf t)
+      (force-mode-line-update t)))
+
+  (defun hp-tab-context-menu (event)
+    "Show actions for the clicked tab without selecting it."
+    (interactive "e")
+    (let* ((buffer (hp-tab-at-event event))
+           (pinned (hp-tab-pinned-p buffer))
+           (menu (if pinned
+                     '("タブ" ("タブ" ("ピン留めを解除" . toggle)))
+                   '("タブ" ("タブ" ("ピン留め" . toggle) ("閉じる" . close))))))
+      (pcase (x-popup-menu event menu)
+        ('toggle (hp-toggle-tab-pin event))
+        ('close (hp-close-file-tab buffer)))))
+
   (defun hp-file-tabs ()
-    "Return files shown in this window in tab order."
-    (seq-filter #'buffer-file-name
-                (if (fboundp 'tab-line-tabs-fixed-window-buffers)
-                    (tab-line-tabs-fixed-window-buffers)
-                  (tab-line-tabs-window-buffers))))
+    "List pinned files first, preserving the window's order in each group."
+    (let ((files (seq-filter #'buffer-file-name
+                             (if (fboundp 'tab-line-tabs-fixed-window-buffers)
+                                 (tab-line-tabs-fixed-window-buffers)
+                               (tab-line-tabs-window-buffers)))))
+      (append (seq-filter #'hp-tab-pinned-p files)
+              (seq-remove #'hp-tab-pinned-p files))))
+
+  (defun hp-format-file-tab (buffer tabs)
+    "Mark pinned tabs and hide their close buttons."
+    (let ((tab-line-close-button-show (and (not (hp-tab-pinned-p buffer))
+                                           tab-line-close-button-show)))
+      (tab-line-tab-name-format-default buffer tabs)))
+
+  (defun hp-close-file-tab (buffer)
+    "Protect pinned files from tab close actions."
+    (if (hp-tab-pinned-p buffer)
+        (user-error "Unpin this tab first with C-c p")
+      (kill-buffer buffer)))
 
   (setq tab-line-tabs-function #'hp-file-tabs
+        tab-line-tab-name-function
+        (lambda (buffer &optional _tabs)
+          (concat (when (hp-tab-pinned-p buffer) "📌 ") (buffer-name buffer)))
+        tab-line-tab-name-format-function #'hp-format-file-tab
         tab-line-new-button-show nil
-        tab-line-close-tab-function 'kill-buffer)
+        tab-line-close-tab-function #'hp-close-file-tab)
+  (define-key tab-line-mode-map (kbd "C-c p") #'hp-toggle-tab-pin)
+  (define-key tab-line-tab-map [tab-line down-mouse-1] #'tab-line-select-tab)
+  (define-key tab-line-tab-map [tab-line down-mouse-3] #'hp-tab-context-menu)
+  (define-key tab-line-tab-map [tab-line S-down-mouse-1] #'hp-toggle-tab-pin)
+  (define-key tab-line-tab-map [tab-line S-mouse-1] #'ignore)
   (define-key tab-line-mode-map (kbd "C-<tab>") #'tab-line-switch-to-next-tab)
   (define-key tab-line-mode-map (kbd "C-S-<tab>") #'tab-line-switch-to-prev-tab)
   (add-hook 'find-file-hook #'tab-line-mode))
