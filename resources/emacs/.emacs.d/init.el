@@ -89,7 +89,10 @@
    'package-archives '(("melpa" . "https://melpa.org/packages/")
                        ("gnu"   . "https://elpa.gnu.org/packages/")
                        ("nongnu" . "https://elpa.nongnu.org/nongnu/")))
-  (package-initialize)
+  ;; 通常起動では Emacs が init.el より先にパッケージを有効化する。
+  ;; -q -l init.el や初回インストール時はここで有効化する。
+  (unless (bound-and-true-p package--activated)
+    (package-initialize))
 
   (unless (package-installed-p 'exec-path-from-shell)
     (package-refresh-contents)
@@ -99,14 +102,7 @@
     (package-refresh-contents)
     (package-install 'leaf))
 
-  (leaf leaf-keywords
-    :ensure t
-    :init
-    (leaf hydra :ensure t)
-    (leaf el-get :ensure t)
-    (leaf blackout :ensure t)
-    :config
-    (leaf-keywords-init)))
+  (require 'leaf))
 
 (leaf leaf
   :config
