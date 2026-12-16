@@ -25,6 +25,12 @@ for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
 done
 unset brew_bin
 
+# 非対話ログインシェルでも .zshrc と同じ順序で shims を優先する。
+if [[ ! -o interactive ]]; then
+    path=($my_path_head $path $my_path_tail)
+    typeset -U path PATH
+fi
+
 # direnv
 # ディレクトリ移動のフックを張る必要があるため、遅延ロードできない。
 if [ -x "${HOMEBREW_PREFIX}/bin/direnv" ]; then
