@@ -227,6 +227,9 @@
 ;;   (print x))
 
 (when (equal window-system 'ns)
+  ;; zsh は .zprofile までで PATH が整うので対話用の .zshrc を省く。
+  (when (equal (file-name-nondirectory (or (getenv "SHELL") "")) "zsh")
+    (setq exec-path-from-shell-arguments '("-l")))
   (exec-path-from-shell-initialize))
 
 ;;-------------------------
@@ -428,7 +431,8 @@
 
 (leaf doom-modeline
   :ensure t
-  :hook (after-init-hook . doom-modeline-mode)
+  :init
+  (run-with-idle-timer 0.2 nil #'doom-modeline-mode 1)
   :custom `((doom-modeline-icon . nil)
             (doom-modeline-major-mode-icon . nil)
             (doom-modeline-major-mode-color-icon . nil)))

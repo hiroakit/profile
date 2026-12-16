@@ -1,3 +1,12 @@
+;; 起動中の GC を抑え、フレームの初期設定が終わったら元の値に戻す。
+(defvar hp-original-gc-cons-threshold gc-cons-threshold)
+(setq gc-cons-threshold (* 32 1024 1024))
+
+(defun hp-restore-gc-cons-threshold ()
+  (setq gc-cons-threshold hp-original-gc-cons-threshold))
+
+(add-hook 'window-setup-hook #'hp-restore-gc-cons-threshold 100)
+
 (push '(menu-bar-lines . 0) default-frame-alist)
 (push '(tool-bar-lines . 0) default-frame-alist)
 
