@@ -877,8 +877,7 @@ With a prefix argument STAY, keep focus in the original window."
 ;;-------------------------
 
 (leaf yasnippet
-  :ensure t
-  :config (yas-global-mode t))
+  :ensure t)
 
 ;; (leaf editorconfig
 ;;   :ensure t
@@ -1061,9 +1060,25 @@ With a prefix argument STAY, keep focus in the original window."
 ;; https://elpa.gnu.org/devel/doc/company.html
 ;;------------------------------------
 
+(defvar hp-completion-idle-timer nil)
+
+(defun hp-enable-completion ()
+  "Enable completion and snippets on first input or idle time."
+  (remove-hook 'pre-command-hook #'hp-enable-completion)
+  (when hp-completion-idle-timer
+    (cancel-timer hp-completion-idle-timer)
+    (setq hp-completion-idle-timer nil))
+  (yas-global-mode 1)
+  (global-company-mode 1))
+
+(add-hook 'window-setup-hook
+          (lambda ()
+            (add-hook 'pre-command-hook #'hp-enable-completion)
+            (setq hp-completion-idle-timer
+                  (run-with-idle-timer 0.1 nil #'hp-enable-completion))))
+
 (leaf company
   :ensure t
-  :init (global-company-mode 1)
   :bind (("<C-tab>" . company-complete)
          ("<M-tab>" . company-yasnippet)
          (:company-active-map
