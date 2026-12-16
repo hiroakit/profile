@@ -992,7 +992,6 @@ With a prefix argument STAY, keep focus in the original window."
     (add-to-list 'org-id-extra-files (expand-file-name file))))
 
 (leaf org-capture
-  :require org-capture
   :bind (("C-x c" . org-capture))
   :custom ((org-capture-templates . `(("t" "Add Task" entry
                                        (file+headline org-default-notes-file "Inbox")
@@ -1037,6 +1036,7 @@ With a prefix argument STAY, keep focus in the original window."
   :ensure t)
 
 (leaf org-babel
+  :after org
   :config
   (org-babel-do-load-languages
    'org-babel-load-languages
@@ -1104,10 +1104,7 @@ With a prefix argument STAY, keep focus in the original window."
 
 (leaf eglot
   :ensure t
-  :require t
-  :config
-;;  (add-to-list 'eglot-server-programs '(python-mode "pylsp"))
-  (add-hook 'c++-mode-hook 'eglot-ensure))
+  :hook (c++-mode-hook . eglot-ensure))
 
 ;;------------------------------------
 ;; dap-mode - デバッガー
@@ -1120,6 +1117,16 @@ With a prefix argument STAY, keep focus in the original window."
 ;; lldb-dapバイナリの場所だけを設定する。
 (leaf dap-mode
   :ensure t
+  :init
+  ;; プロジェクトの .dir-locals.el からも初回ロードできるようにする。
+  (autoload 'dap-register-debug-template "dap-mode")
+  :bind (("C-c d d" . dap-debug)
+         ("C-c d b" . dap-breakpoint-toggle)
+         ("C-c d q" . dap-disconnect)
+         ("<f5>" . dap-continue)
+         ("<f10>" . dap-next)
+         ("<f11>" . dap-step-in)
+         ("S-<f11>" . dap-step-out))
   :config
   (require 'dap-lldb)
   ;; dap-lldb.elの provider名は "lldb-vscode" のままだが、実体は
@@ -1127,15 +1134,7 @@ With a prefix argument STAY, keep focus in the original window."
   (setq dap-lldb-debug-program
         (list "/Applications/Xcode.app/Contents/Developer/usr/bin/lldb-dap"))
   (dap-mode 1)
-  (dap-ui-mode 1)
-  (define-key global-map (kbd "C-c d d") 'dap-debug)             ;; テンプレートを選んでデバッグ開始
-  (define-key global-map (kbd "C-c d b") 'dap-breakpoint-toggle) ;; ブレークポイントの設置/解除
-  (define-key global-map (kbd "C-c d q") 'dap-disconnect)        ;; デバッグセッション終了
-  ;; ステップ系はVS Code/Visual Studioと同じF5/F10/F11に寄せる(連打しやすいので).
-  (define-key global-map (kbd "<f5>") 'dap-continue)             ;; 次のブレークポイントまで実行
-  (define-key global-map (kbd "<f10>") 'dap-next)                ;; ステップオーバー
-  (define-key global-map (kbd "<f11>") 'dap-step-in)             ;; ステップイン
-  (define-key global-map (kbd "S-<f11>") 'dap-step-out))         ;; ステップアウト
+  (dap-ui-mode 1))
 
 ;;(leaf python-mode
 ;;  :ensure t
